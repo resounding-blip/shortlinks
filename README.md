@@ -8,6 +8,7 @@ A FastAPI link shortener for Saalwerk, a live-events company. Staff send a long 
 | --- | --- |
 | `app/main.py` | The app: `POST /links` makes a short code for an address, `GET /{code}` redirects to it |
 | `tests/` | The pytest tests for the two routes |
+| `check-build-works.sh` | Checks the whole build in one go: the tests pass, and the running app makes a short link and redirects it |
 | `pyproject.toml` | The project's name, description, Python version, dependencies, the pinned uv version and pytest settings |
 | `uv.lock` | The exact version of every package, so every machine installs the same set |
 | `.python-version` | Tells uv which Python to use (3.15) |
@@ -61,3 +62,11 @@ Run the tests:
 ```
 uv run pytest
 ```
+
+Last, check the whole build:
+
+```
+./check-build-works.sh
+```
+
+It runs the tests, starts the app on port 8765, makes a link and follows it. Its last line says `PASS` or `FAIL`, and a `FAIL` says what to fix.
