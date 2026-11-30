@@ -1,0 +1,13 @@
+# The virtual environment uv creates; `uv sync` rebuilds it from uv.lock
+.venv/
+
+# Python bytecode and pytest's cache
+__pycache__/
+*.py[oc]
+.pytest_cache/
+
+# macOS folder metadata
+.DS_Store
+
+# My personal Claude Code settings; the shared ones in .claude/settings.json are committed
+.claude/settings.local.json

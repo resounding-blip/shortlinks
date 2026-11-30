@@ -1,0 +1,22 @@
+[project]
+name = "link-shortener"
+version = "0.1.0"
+description = "Short links for Saalwerk's posters and ticket SMS, built with FastAPI."
+readme = "README.md"
+requires-python = "==3.15.*"
+dependencies = [
+    "fastapi>=0.165.0",
+    "uvicorn>=0.55.0",
+]
+
+[tool.uv]
+required-version = "==0.13.10"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.16.2",
+    "pytest>=9.2.0",
+]
