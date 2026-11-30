@@ -9,7 +9,7 @@ ALPHABET = string.ascii_letters + string.digits
 
 app = FastAPI()
 
-links: dict[str, str] = {}
+links = {}
 
 
 class Link(BaseModel):
