@@ -1,11 +1,13 @@
 # link-shortener
 
-A FastAPI link shortener for Saalwerk, a live-events company. By the end of week 1, staff will be able to send a long address to the app and get back a short code to print on a poster QR code or put in a ticket SMS; anyone who opens the short link is redirected to the long address. Links are kept in memory, so they are lost when the app stops. This first version is only the project scaffold: the dependencies, settings and rules the code will be built on.
+A FastAPI link shortener for Saalwerk, a live-events company. Staff send a long address to the app and get back a short code to print on a poster QR code or put in a ticket SMS; anyone who opens the short link is redirected to the long address. Links are kept in memory, so they are lost when the app stops.
 
 ## What each file is for
 
 | File | What it is for |
 | --- | --- |
+| `app/main.py` | The app: `POST /links` makes a short code for an address, `GET /{code}` redirects to it |
+| `tests/` | The pytest tests for the two routes |
 | `pyproject.toml` | The project's name, description, Python version, dependencies, the pinned uv version and pytest settings |
 | `uv.lock` | The exact version of every package, so every machine installs the same set |
 | `.python-version` | Tells uv which Python to use (3.15) |
@@ -26,4 +28,36 @@ Then install Python and every dependency into `.venv`:
 
 ```
 uv sync
+```
+
+Start the app; `--reload` restarts it when you change the code:
+
+```
+uv run uvicorn app.main:app --reload
+```
+
+Open <http://127.0.0.1:8000/docs> to see both routes and try them in the browser.
+
+In a second terminal, create a link. The answer is its code:
+
+```
+curl -X POST http://127.0.0.1:8000/links -H "Content-Type: application/json" -d '{"url": "https://www.python.org/downloads/"}'
+```
+
+```
+{"code":"aB3x9Z"}
+```
+
+Open the short link, using your own code, in the browser at `http://127.0.0.1:8000/aB3x9Z`, or see the redirect with curl:
+
+```
+curl -i http://127.0.0.1:8000/aB3x9Z
+```
+
+The answer is `307 Temporary Redirect` with `location: https://www.python.org/downloads/`. An unknown code answers `404`.
+
+Run the tests:
+
+```
+uv run pytest
 ```
