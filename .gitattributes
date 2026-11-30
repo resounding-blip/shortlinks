@@ -1,0 +1,2 @@
+# Shell scripts keep LF endings on every OS: with CRLF, bash fails on Windows with "/usr/bin/env: 'bash\r': No such file or directory"
+*.sh text eol=lf
