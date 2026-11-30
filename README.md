@@ -13,7 +13,6 @@ A FastAPI link shortener for Saalwerk, a live-events company. Staff send a long 
 | `uv.lock` | The exact version of every package, so every machine installs the same set |
 | `.python-version` | Tells uv which Python to use (3.15) |
 | `.gitignore` | Keeps the virtual environment, caches and personal settings out of git |
-| `.gitattributes` | Keeps shell scripts on Unix line endings, so they run in Git Bash on Windows |
 | `.claude/settings.json` | Shared Claude Code settings for this project |
 | `CLAUDE.md` | My rules for Claude Code when it works on this project |
 | `README.md` | This file |
