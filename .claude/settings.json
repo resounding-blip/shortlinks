@@ -8,6 +8,10 @@
     "defaultMode": "default",
     "disableAutoMode": "disable",
     "blockReadsOutsideWorkingDirectories": true,
+    "allow": [
+      "Bash(uv run pytest)",
+      "Bash(uv run pytest *)"
+    ],
     "deny": [
       "Read(//**/*.pem)",
       "Read(//**/.env)",
