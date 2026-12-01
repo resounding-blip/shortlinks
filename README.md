@@ -8,7 +8,7 @@ A FastAPI link shortener for Saalwerk, a live-events company. Staff send a long 
 | --- | --- |
 | `app/main.py` | The app: `POST /links` makes a short code for an address, `GET /{code}` redirects to it |
 | `tests/` | The pytest tests for the two routes |
-| `check-build-works.sh` | Checks the whole build in one go: the tests pass, and the running app makes a short link and redirects it |
+| `check-build-works.sh` | Checks the whole build in one go: runs the tests, builds the image, starts a container that makes a short link and redirects it, then checks that a new container has lost the link. Needs Docker Desktop running |
 | `pyproject.toml` | The project's name, description, Python version, dependencies, the pinned uv version and pytest settings |
 | `uv.lock` | The exact version of every package, so every machine installs the same set |
 | `.python-version` | Tells uv which Python to use (3.15) |
@@ -65,14 +65,6 @@ Run the tests:
 uv run pytest
 ```
 
-Last, check the whole build:
-
-```
-./check-build-works.sh
-```
-
-It runs the tests, starts the app on port 8765, makes a link and follows it. Its last line says `PASS` or `FAIL`, and a `FAIL` says what to fix.
-
 ## Run it in a container
 
 You need Docker Desktop running. Build the image:
@@ -88,3 +80,13 @@ docker run --rm -p 8000:8000 link-shortener
 ```
 
 Open <http://127.0.0.1:8000/docs>, as before. Each new container starts with no links, because they are kept in memory inside the container that made them.
+
+## Check the whole build
+
+You need Docker Desktop running. Then:
+
+```
+./check-build-works.sh
+```
+
+It runs the tests, builds the image, starts a container on port 8765, makes a link and follows it, then checks that a new container has lost the link. Its last line says `PASS` or `FAIL`, and a `FAIL` says what to fix.
