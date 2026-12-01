@@ -1,0 +1,12 @@
+# The laptop's virtual environment; the image builds its own Linux one
+.venv/
+
+# Python bytecode and pytest's cache
+__pycache__/
+.pytest_cache/
+
+# Git's history, which the image doesn't need
+.git/
+
+# macOS folder metadata
+.DS_Store
