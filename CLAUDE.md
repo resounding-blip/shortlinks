@@ -5,7 +5,7 @@ A FastAPI link shortener for Saalwerk. `POST /links` takes a long address and an
 ## Rules
 
 - **Synchronous code.** Routes are plain `def`, never `async def`.
-- **Use `uv`, never `pip`.** Add a package with `uv add`, run anything with `uv run`.
+- **Use `uv`, never `pip`.** Add a package with `uv add`, run anything on the laptop with `uv run`.
 - **Run the app with `uv run uvicorn app.main:app --reload`**, never `fastapi dev`: that command only exists with `fastapi[standard]`, which this project doesn't install.
 - **I write the test cases; you write the code that passes them.** Don't add, remove or weaken a test without asking me.
 - **Tests:** pytest with plain `assert` and FastAPI's `TestClient`. No mocking, no `dependency_overrides`.

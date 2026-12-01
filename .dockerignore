@@ -10,3 +10,7 @@ __pycache__/
 
 # macOS folder metadata
 .DS_Store
+
+# My personal Claude Code settings: .gitignore keeps them out of git, and this
+# keeps them out of the image too
+.claude/settings.local.json
