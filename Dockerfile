@@ -10,7 +10,7 @@ RUN uv sync --locked --no-dev
 
 # Then the code, and a non-root user to run it
 COPY . .
-RUN useradd --create-home app
+RUN useradd app
 USER app
 
 # The environment's own uvicorn; 0.0.0.0 so the laptop can reach it
