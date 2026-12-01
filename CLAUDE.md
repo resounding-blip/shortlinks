@@ -11,8 +11,11 @@ A FastAPI link shortener for Saalwerk. `POST /links` takes a long address and an
 - **Tests:** pytest with plain `assert` and FastAPI's `TestClient`. No mocking, no `dependency_overrides`.
 - **Show evidence.** Run `uv run pytest` and show me the command and its output before you say something is done.
 - **Plan before code**, in plan mode, and keep each change small: one branch and one pull request per change.
+- **The container starts the app with `/app/.venv/bin/uvicorn` and `--host 0.0.0.0`, never `uv run`.** As the non-root user, `uv run` tries to install the dev dependencies into the root-owned `.venv` and fails; without `0.0.0.0`, the laptop can't reach the app.
 
 ## Running it
 
 - App: `uv run uvicorn app.main:app --reload`
 - Tests: `uv run pytest`
+- Build the image: `docker build -t link-shortener .`
+- Run it in a container: `docker run --rm -p 8000:8000 link-shortener`
