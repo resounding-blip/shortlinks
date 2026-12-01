@@ -14,7 +14,7 @@ A FastAPI link shortener for Saalwerk, a live-events company. Staff send a long 
 | `.python-version` | Tells uv which Python to use (3.15) |
 | `.gitignore` | Keeps the virtual environment, caches and personal settings out of git |
 | `Dockerfile` | The steps that build the app's container image |
-| `.dockerignore` | Keeps the laptop's virtual environment, caches and git history out of the image |
+| `.dockerignore` | Keeps the laptop's virtual environment, caches, git history and personal Claude Code settings out of the image |
 | `.claude/settings.json` | Shared Claude Code settings for this project |
 | `CLAUDE.md` | My rules for Claude Code when it works on this project |
 | `README.md` | This file |

@@ -63,13 +63,13 @@ echo "== 3. The image builds"
 docker build -t "$image" . || fail "docker build failed. Its error is above."
 
 echo "== 4. A container creates a link and redirects it"
-if curl -s -o /dev/null "${base}/"; then
-    fail "something already answers on port ${port}. Stop it, or run with CHECK_PORT set to a free port."
-fi
-
 # A run that was killed may have left a container with either name behind.
 remove_containers
 trap remove_containers EXIT
+
+if curl -s -o /dev/null "${base}/"; then
+    fail "something already answers on port ${port}. Stop it, or run with CHECK_PORT set to a free port."
+fi
 
 start_container "$first"
 
