@@ -1,15 +1,29 @@
+import os
 import secrets
 import string
+from contextlib import asynccontextmanager
 
+import psycopg
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, HttpUrl
 
+# Fails at once, by name, if the address of the database is missing
+DATABASE_URL = os.environ["DATABASE_URL"]
+
 ALPHABET = string.ascii_letters + string.digits
 
-app = FastAPI()
 
-links = {}
+# The app's one async def: FastAPI's lifespan accepts no other kind
+@asynccontextmanager
+async def lifespan(app):
+    # Make the table before the first request, if it isn't there yet
+    with psycopg.connect(DATABASE_URL) as conn, open("schema.sql") as f:
+        conn.execute(f.read())
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 
 
 class Link(BaseModel):
@@ -22,15 +36,23 @@ def make_code():
 
 @app.post("/links", status_code=201)
 def create_link(link: Link):
-    code = make_code()
-    while code in links:
-        code = make_code()
-    links[code] = str(link.url)
-    return {"code": code}
+    with psycopg.connect(DATABASE_URL) as conn:
+        # A code that is taken inserts nothing, so try a new one
+        while True:
+            row = conn.execute(
+                "INSERT INTO links (code, url) VALUES (%s, %s)"
+                " ON CONFLICT (code) DO NOTHING RETURNING code",
+                (make_code(), str(link.url)),
+            ).fetchone()
+            if row:
+                break
+    return {"code": row[0]}
 
 
 @app.get("/{code}")
 def follow_link(code: str):
-    if code not in links:
+    with psycopg.connect(DATABASE_URL) as conn:
+        row = conn.execute("SELECT url FROM links WHERE code = %s", (code,)).fetchone()
+    if row is None:
         raise HTTPException(status_code=404, detail="Link not found")
-    return RedirectResponse(links[code])
+    return RedirectResponse(row[0])

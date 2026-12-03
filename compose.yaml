@@ -1,0 +1,39 @@
+services:
+  db:
+    # A pinned PostgreSQL, never latest
+    image: postgres:18
+    environment:
+      POSTGRES_USER: links
+      POSTGRES_DB: links
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+    volumes:
+      # PostgreSQL 18 keeps its data under /var/lib/postgresql, not .../data
+      - db-data:/var/lib/postgresql
+      # Runs only when the volume is empty: makes the links_test database
+      - ./create-test-database.sql:/docker-entrypoint-initdb.d/create-test-database.sql:ro
+    ports:
+      # Only this laptop can reach the database, so pytest can use it
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    healthcheck:
+      # -h 127.0.0.1 waits for the network, not just the socket; $$ reaches
+      # the container as $, so the container fills in its own variables
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  app:
+    build: .
+    # Week 2's image name, so Compose makes no second name for it
+    image: link-shortener
+    environment:
+      # Inside Compose's network the database's host is its service name, db
+      DATABASE_URL: postgresql://links:${POSTGRES_PASSWORD:?set it in .env}@db:5432/links
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-data:
