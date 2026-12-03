@@ -14,3 +14,8 @@ __pycache__/
 # My personal Claude Code settings: .gitignore keeps them out of git, and this
 # keeps them out of the image too
 .claude/settings.local.json
+
+# The password in .env and .env.test: Compose hands the app what it needs, so
+# it never goes into the image. .env.example holds no password
+.env*
+!.env.example

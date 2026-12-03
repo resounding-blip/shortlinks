@@ -11,3 +11,8 @@ __pycache__/
 
 # My personal Claude Code settings; the shared ones in .claude/settings.json are committed
 .claude/settings.local.json
+
+# The password lives in .env and .env.test, never in git; .env* catches both.
+# .env.example holds no password, so it is committed
+.env*
+!.env.example
