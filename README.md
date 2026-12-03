@@ -12,7 +12,7 @@ A FastAPI link shortener for Saalwerk, a live-events company. Staff send a long 
 | `compose.yaml` | Runs the app and PostgreSQL 18 together: `app`, built from the `Dockerfile`, and `db`, with its data in a named volume |
 | `create-test-database.sql` | Makes the `links_test` database for the tests; PostgreSQL runs it only when its volume is empty |
 | `.env.example` | The shape of `.env` and `.env.test`, with no real password. Copy it; the copies are never committed |
-| `check-build-works.sh` | Checks the whole build in one go: runs the tests, builds the image, starts a container that makes a short link and redirects it, then checks that a new container has lost the link. Needs Docker Desktop running |
+| `check-build-works.sh` | Checks the whole build in one go: runs the stack in its own Compose project on ports 8765 and 55433, runs the tests, makes a link and follows it, checks it survives `down` and `up` and that `down -v` loses it. Never touches your own stack or links. Needs Docker Desktop running, and no `.env` |
 | `pyproject.toml` | The project's name, description, Python version, dependencies, the pinned uv version and pytest settings |
 | `uv.lock` | The exact version of every package, so every machine installs the same set |
 | `.python-version` | Tells uv which Python to use (3.15) |
@@ -98,10 +98,10 @@ Test links pile up in `links_test`; that is expected, and `docker compose down -
 
 ## Check the whole build
 
-You need Docker Desktop running. Then:
+You need Docker Desktop running; no `.env` is needed. Then:
 
 ```
 ./check-build-works.sh
 ```
 
-It runs the tests, builds the image, starts a container on port 8765, makes a link and follows it, then checks that a new container has lost the link. Its last line says `PASS` or `FAIL`, and a `FAIL` says what to fix.
+It runs the stack in its own Compose project, `link-shortener-check`, with its own random password, the app on port 8765 and the database on port 55433 (set `CHECK_PORT` or `CHECK_DB_PORT` to change them). It runs the tests, makes a link and follows it, checks that the link survives `down` and `up`, and that `down -v` loses it. Then it removes everything it made. It never touches your own stack or links, so it can run while your stack is up. Its last line says `PASS` or `FAIL`, and a `FAIL` says what to fix.

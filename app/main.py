@@ -2,6 +2,7 @@ import os
 import secrets
 import string
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import psycopg
 from fastapi import FastAPI, HTTPException
@@ -11,6 +12,9 @@ from pydantic import BaseModel, HttpUrl
 # Fails at once, by name, if the address of the database is missing
 DATABASE_URL = os.environ["DATABASE_URL"]
 
+# schema.sql sits in the repo root, one folder above this file's app/ folder
+SCHEMA = Path(__file__).parent.parent / "schema.sql"
+
 ALPHABET = string.ascii_letters + string.digits
 
 
@@ -18,8 +22,8 @@ ALPHABET = string.ascii_letters + string.digits
 @asynccontextmanager
 async def lifespan(app):
     # Make the table before the first request, if it isn't there yet
-    with psycopg.connect(DATABASE_URL) as conn, open("schema.sql") as f:
-        conn.execute(f.read())
+    with psycopg.connect(DATABASE_URL) as conn:
+        conn.execute(SCHEMA.read_text())
     yield
 
 
