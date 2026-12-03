@@ -11,7 +11,7 @@ A FastAPI link shortener for Saalwerk, a live-events company. Staff send a long 
 | `schema.sql` | The `links` table; the app runs it at startup, and it changes nothing if the table is there |
 | `compose.yaml` | Runs the app and PostgreSQL 18 together: `app`, built from the `Dockerfile`, and `db`, with its data in a named volume |
 | `create-test-database.sql` | Makes the `links_test` database for the tests; PostgreSQL runs it only when its volume is empty |
-| `.env.example` | The shape of `.env` and `.env.test`, with no real password. Copy it; the copies are never committed |
+| `.env.example` | The shape of `.env` and `.env.test`, with no real password. `.env` is a copy of it and `.env.test` is made by hand; neither is committed |
 | `check-build-works.sh` | Checks the whole build in one go: runs the stack in its own Compose project on ports 8765 and 55433, runs the tests, makes a link and follows it, checks it survives `down` and `up` and that `down -v` loses it. Never touches your own stack or links. Needs Docker Desktop running, and no `.env` |
 | `pyproject.toml` | The project's name, description, Python version, dependencies, the pinned uv version and pytest settings |
 | `uv.lock` | The exact version of every package, so every machine installs the same set |
@@ -81,10 +81,11 @@ docker compose exec db psql -U links -d links -c 'SELECT count(*) FROM links;'
 
 ## Run the tests
 
-The tests use the `links_test` database inside the same `db` container. Make `.env.test` with one line, using the password and `DB_PORT` from `.env`:
+The tests use the `links_test` database inside the same `db` container. Make `.env.test` with two lines, using `DB_PORT` and the password from `.env`. The password stays out of the address, so a failing test never prints it:
 
 ```
-DATABASE_URL=postgresql://links:<the same password>@localhost:5432/links_test
+DATABASE_URL=postgresql://links@localhost:5432/links_test
+PGPASSWORD=<the same password>
 ```
 
 Start the stack, then run pytest with that file:
@@ -93,6 +94,8 @@ Start the stack, then run pytest with that file:
 docker compose up -d
 uv run --env-file .env.test pytest
 ```
+
+Claude runs plain `uv run pytest`, because the project's settings point `UV_ENV_FILE` at `.env.test`.
 
 Test links pile up in `links_test`; that is expected, and `docker compose down -v` clears them along with everything else.
 

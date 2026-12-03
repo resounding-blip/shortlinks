@@ -2,7 +2,8 @@
   "env": {
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
     "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": "1",
-    "DISABLE_FEEDBACK_COMMAND": "1"
+    "DISABLE_FEEDBACK_COMMAND": "1",
+    "UV_ENV_FILE": ".env.test"
   },
   "permissions": {
     "defaultMode": "default",
@@ -14,9 +15,12 @@
     "deny": [
       "Read(//**/*.pem)",
       "Read(//**/.env)",
+      "Read(//**/.env.test)",
       "Read(~/.ssh/**)",
       "Read(~/.aws/**)",
-      "Read(~/.claude/.credentials.json)"
+      "Read(~/.claude/.credentials.json)",
+      "Bash(docker inspect *)",
+      "Bash(docker * inspect *)"
     ]
   }
 }
