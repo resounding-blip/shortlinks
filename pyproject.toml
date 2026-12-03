@@ -15,6 +15,8 @@ required-version = "==0.13.10"
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+# A native traceback never prints a frame's arguments, which is where a connection string shows
+addopts = "--tb=native"
 
 [dependency-groups]
 dev = [

@@ -12,6 +12,9 @@
 
 set -euo pipefail
 
+# Claude's settings point uv at .env.test; drop that, so its PGPASSWORD never reaches the check's tests.
+unset UV_ENV_FILE
+
 project="link-shortener-check"
 long_url="https://www.python.org/downloads/"
 
