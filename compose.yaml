@@ -10,7 +10,7 @@ services:
       # PostgreSQL 18 keeps its data under /var/lib/postgresql, not .../data
       - db-data:/var/lib/postgresql
       # Runs only when the volume is empty: makes the links_test database
-      - ./create-test-database.sql:/docker-entrypoint-initdb.d/create-test-database.sql:ro
+      - ./create-test-database.sql:/docker-entrypoint-initdb.d/create-test-database.sql
     ports:
       # Only this laptop can reach the database, so pytest can use it
       - "127.0.0.1:${DB_PORT:-5432}:5432"
