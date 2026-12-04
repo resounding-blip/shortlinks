@@ -20,7 +20,13 @@
       "Read(~/.aws/**)",
       "Read(~/.claude/.credentials.json)",
       "Bash(docker inspect *)",
-      "Bash(docker * inspect *)"
+      "Bash(docker * inspect *)",
+      "Bash(kubectl get secret *)",
+      "Bash(kubectl * get secret *)",
+      "Bash(kubectl get secrets *)",
+      "Bash(kubectl * get secrets *)",
+      "Bash(kubectl exec * env)",
+      "Bash(kubectl exec * printenv *)"
     ]
   }
 }
