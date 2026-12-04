@@ -104,7 +104,7 @@ Make the Secret that holds the database password, from `.env`, in your own termi
 kubectl create secret generic db --from-env-file=.env
 ```
 
-It prints only `secret/db created`. Never print the Secret back with `kubectl get secret db -o yaml` or `kubectl exec ... -- env`: a Secret's values are only base64, an encoding anyone can undo, so those commands show the password. `kubectl describe secret db` is safe; it shows sizes, not values.
+It prints only `secret/db created`. Never print the Secret back with `kubectl get secret db -o yaml` or `kubectl exec ... -- env`: a Secret's values are only base64, an encoding anyone can undo, so those commands show the password. The project's settings deny those commands to Claude. `kubectl describe secret db` is safe; it shows sizes, not values.
 
 Start the app and the database:
 
