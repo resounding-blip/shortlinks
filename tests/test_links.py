@@ -34,3 +34,8 @@ def test_unknown_code(client):
 def test_url_without_scheme(client):
     response = client.post("/links", json={"url": "example.com"})
     assert response.status_code == 422
+
+
+def test_health(client):
+    response = client.get("/health")
+    assert response.status_code == 200

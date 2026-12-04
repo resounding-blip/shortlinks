@@ -5,9 +5,9 @@ A FastAPI link shortener for Saalwerk. `POST /links` takes a long address and an
 ## Rules
 
 - **Synchronous code.** Routes are plain `def`, never `async def`. The startup `lifespan` is the one `async def`, because FastAPI accepts no other kind.
-- **Secrets stay out of sight.** The database password lives only in `.env` and `.env.test`. They are never committed, read or printed, and never run `docker compose config`, because it prints the password.
+- **Secrets stay out of sight.** The database password lives only in `.env` and `.env.test`. They are never committed, read or printed, and never run `docker compose config`, because it prints the password. The cluster's Secret `db` is made from `.env` in my own terminal, with `kubectl create secret generic db --from-env-file=.env`; never make it yourself, and never write a Secret file. Never run `kubectl get secret … -o yaml` or `-o json`, or `kubectl exec … -- env`: base64 is an encoding, not encryption, so they print the password. `kubectl describe secret db` is safe; it prints sizes only.
 - **Use `uv`, never `pip`.** Add a package with `uv add`, run anything on the laptop with `uv run`.
-- **Run the app only with Docker Compose**, never `uv run uvicorn` or `fastapi dev`: a second way to run it would need a second `DATABASE_URL`.
+- **Compose for developing and testing, the kind cluster for running three copies.** Never `uv run uvicorn` or `fastapi dev`: a third way to run it would need a third `DATABASE_URL`.
 - **I write the test cases; you write the code that passes them.** Don't add, remove or weaken a test without asking me.
 - **Tests:** pytest with plain `assert` and FastAPI's `TestClient`. No mocking, no `dependency_overrides`.
 - **Show evidence.** Run `uv run pytest` and show me the command and its output before you say something is done. My project settings point it at `.env.test` through `UV_ENV_FILE`; never add `--env-file`, which the settings refuse.
@@ -20,3 +20,6 @@ A FastAPI link shortener for Saalwerk. `POST /links` takes a long address and an
 - Tests: `docker compose up -d` first, then `uv run pytest`, which my settings point at `.env.test` through `UV_ENV_FILE`; never add `--env-file`, which the settings refuse
 - Look inside the database: `docker compose exec db psql -U links -d links`
 - Logs: `docker compose logs app` or `docker compose logs db`
+- Three copies on the cluster, at `http://localhost:8080`: `kind create cluster --config kind-config.yaml`, then `docker compose build` and `kind load docker-image link-shortener`, then I make the Secret, then `kubectl apply -f k8s/`. Every code change needs the build and the `kind load` again, then `kubectl delete pod -l app=link-shortener`; delete the whole cluster, and every link, with `kind delete cluster`
+- On the cluster: `kubectl get pods`, `kubectl describe pod <pod>`, `kubectl logs <pod>` (add `--previous` for the copy that crashed)
+- Look inside the cluster's database: `kubectl exec db-0 -- psql -U links -d links`

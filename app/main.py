@@ -53,6 +53,13 @@ def create_link(link: Link):
     return {"code": row[0]}
 
 
+# Above /{code}, which would otherwise read "health" as a code. It checks
+# nothing else: if it failed with the database, every copy would leave at once
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
 @app.get("/{code}")
 def follow_link(code: str):
     with psycopg.connect(DATABASE_URL) as conn:
