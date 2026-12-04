@@ -1,0 +1,54 @@
+# The app: three copies behind one Service, at http://localhost:8080
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: link-shortener
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: link-shortener
+  template:
+    metadata:
+      labels:
+        app: link-shortener
+    spec:
+      containers:
+        - name: app
+          image: link-shortener
+          # No tag means Always, which pulls from Docker Hub and fails;
+          # IfNotPresent uses the image kind load put on the node
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db
+                  key: POSTGRES_PASSWORD
+            # $(...) is filled in only from a variable declared above it
+            - name: DATABASE_URL
+              value: postgresql://links:$(POSTGRES_PASSWORD)@db:5432/links
+          ports:
+            - containerPort: 8000
+          # A copy that fails /health gets no traffic until it answers again
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 1
+            failureThreshold: 1
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: link-shortener
+spec:
+  type: NodePort
+  # The app's pods only, never db-0
+  selector:
+    app: link-shortener
+  ports:
+    - port: 8000
+      targetPort: 8000
+      # kind-config.yaml maps the laptop's 8080 to this port
+      nodePort: 30080

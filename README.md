@@ -6,10 +6,12 @@ A FastAPI link shortener for Saalwerk, a live-events company. Staff send a long 
 
 | File | What it is for |
 | --- | --- |
-| `app/main.py` | The app: `POST /links` makes a short code for an address, `GET /{code}` redirects to it |
+| `app/main.py` | The app: `POST /links` makes a short code for an address, `GET /{code}` redirects to it, `GET /health` answers `200` while the app runs |
 | `tests/` | The pytest tests for the two routes, run against the `links_test` database |
 | `schema.sql` | The `links` table; the app runs it at startup, and it changes nothing if the table is there |
 | `compose.yaml` | Runs the app and PostgreSQL 18 together: `app`, built from the `Dockerfile`, and `db`, with its data in a named volume |
+| `kind-config.yaml` | A one-node local Kubernetes cluster made with kind, its Kubernetes version pinned by digest, the laptop's port 8080 mapped to the app |
+| `k8s/` | The Kubernetes manifests: three copies of the app behind one Service, and PostgreSQL 18 as the StatefulSet `db` with its own volume |
 | `create-test-database.sql` | Makes the `links_test` database for the tests; PostgreSQL runs it only when its volume is empty |
 | `.env.example` | The shape of `.env` and `.env.test`, with no real password. `.env` is a copy of it and `.env.test` is made by hand; neither is committed |
 | `check-build-works.sh` | Checks the whole build in one go: runs the stack in its own Compose project on ports 8765 and 55433, runs the tests, makes a link and follows it, checks it survives `down` and `up` and that `down -v` loses it. Never touches your own stack or links. Needs Docker Desktop running, and no `.env` |
@@ -78,6 +80,62 @@ Look inside the database:
 ```
 docker compose exec db psql -U links -d links -c 'SELECT count(*) FROM links;'
 ```
+
+## Run three copies on Kubernetes
+
+Compose runs one copy of the app; when it stops, every poster's QR code stops. A local Kubernetes cluster, made with kind, runs three copies behind one Service, beside one PostgreSQL, so the links keep working while a copy dies. Use Compose for developing and testing, and the cluster for running three copies. You need Docker Desktop running, kind v0.33.0 and kubectl 1.37, and `.env` made as above.
+
+Make the cluster, one node running Kubernetes 1.37:
+
+```
+kind create cluster --config kind-config.yaml
+```
+
+Build the app's image and copy it into the cluster. The cluster's node has its own images, separate from Docker Desktop's, so it cannot see one you only built:
+
+```
+docker compose build
+kind load docker-image link-shortener
+```
+
+Make the Secret that holds the database password, from `.env`, in your own terminal:
+
+```
+kubectl create secret generic db --from-env-file=.env
+```
+
+It prints only `secret/db created`. Never print the Secret back with `kubectl get secret db -o yaml` or `kubectl exec ... -- env`: a Secret's values are only base64, an encoding anyone can undo, so those commands show the password. `kubectl describe secret db` is safe; it shows sizes, not values.
+
+Start the app and the database:
+
+```
+kubectl apply -f k8s/
+kubectl get pods
+```
+
+Run `kubectl get pods` again every few seconds until the three `link-shortener-...` pods and `db-0` all show `1/1 Running`. Each app copy may restart once or twice first: Kubernetes starts them all at once, and a copy that starts before PostgreSQL answers crashes and is restarted. `kubectl logs <pod> --previous` shows why the last one stopped.
+
+The app answers at <http://localhost:8080>, port 8080 so it can run beside Compose's 8000. Use the same `curl` commands as above, with `localhost:8080`. Look inside the database:
+
+```
+kubectl exec db-0 -- psql -U links -d links -c 'SELECT count(*) FROM links;'
+```
+
+**Every code change needs a rebuild and a `kind load`** before new pods run it. Without the `kind load`, a new pod runs the old image the node already has, with no error. After both, delete the app's pods, and the Deployment makes new ones from the new image:
+
+```
+docker compose build
+kind load docker-image link-shortener
+kubectl delete pod -l app=link-shortener
+```
+
+Delete the cluster with:
+
+```
+kind delete cluster
+```
+
+It deletes the database's volume too, so every link is lost, as with `docker compose down -v`.
 
 ## Run the tests
 
