@@ -23,6 +23,8 @@ ALPHABET = string.ascii_letters + string.digits
 async def lifespan(app):
     # Make the table before the first request, if it isn't there yet
     with psycopg.connect(DATABASE_URL) as conn:
+        # 4711 is used only here: copies take turns until this with block commits
+        conn.execute("SELECT pg_advisory_xact_lock(4711)")
         conn.execute(SCHEMA.read_text())
     yield
 
