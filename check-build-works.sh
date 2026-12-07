@@ -288,10 +288,10 @@ echo "GET /${link_code} answered 404 after down -v and up: the link went with th
 echo "== 9. kind and kubectl answer"
 missing=""
 if ! kind version >/dev/null 2>&1; then
-    missing="kind is not installed: install it with brew install kind."
+    missing="kind is not installed: install kind v0.33.0 by the steps for your system at https://kind.sigs.k8s.io/docs/user/quick-start/#installation"
 fi
 if ! command kubectl version --client >/dev/null 2>&1; then
-    missing="${missing:+${missing} }kubectl is not installed: install it with brew install kubectl."
+    missing="${missing:+${missing} }kubectl is not installed: install kubectl 1.37 by the steps for your system at https://kubernetes.io/docs/tasks/tools/"
 fi
 [ -z "$missing" ] || fail "$missing"
 echo "kind and kubectl answered."
