@@ -49,6 +49,40 @@ fail() {
     exit 1
 }
 
+# Exits 0 if something answers on 127.0.0.1 at port $1, 1 if nothing does,
+# and 2 if the port could not be checked. Python, not nc, because Git for
+# Windows ships no nc, and a missing nc used to read as a free port. Windows
+# numbers a refused connection 10061.
+port_answers() {
+    uv run python - "$1" <<'PY'
+import errno, socket, sys
+try:
+    with socket.socket() as s:
+        s.settimeout(5)
+        rc = s.connect_ex(("127.0.0.1", int(sys.argv[1])))
+except Exception as e:
+    print(f"could not check the port: {e}", file=sys.stderr)
+    sys.exit(2)
+if rc == 0:
+    sys.exit(0)
+if rc in (errno.ECONNREFUSED, 10061):
+    sys.exit(1)
+print(f"could not check the port: {errno.errorcode.get(rc, rc)}", file=sys.stderr)
+sys.exit(2)
+PY
+}
+
+# Fails unless nothing answers on port $1. $2 names the setting that moves it.
+check_port_free() {
+    local rc=0
+    port_answers "$1" || rc=$?
+    case "$rc" in
+        0) fail "something already answers on port $1. Stop it, or run with $2 set to a free port." ;;
+        1) ;;
+        *) fail "could not check whether port $1 is free. The error is above." ;;
+    esac
+}
+
 # Every Compose command runs in the check's own project, never the default one.
 compose() {
     docker compose -p "$project" "$@"
@@ -218,9 +252,7 @@ echo "== 3. The ports are free"
 if curl -s -o /dev/null "${base}/"; then
     fail "something already answers on port ${APP_PORT}. Stop it, or run with CHECK_PORT set to a free port."
 fi
-if nc -z 127.0.0.1 "$DB_PORT" >/dev/null 2>&1; then
-    fail "something already answers on port ${DB_PORT}. Stop it, or run with CHECK_DB_PORT set to a free port."
-fi
+check_port_free "$DB_PORT" CHECK_DB_PORT
 echo "Ports ${APP_PORT} and ${DB_PORT} are free."
 
 echo "== 4. The stack starts"
@@ -278,9 +310,7 @@ sed "s/hostPort: 8080\$/hostPort: ${KIND_PORT}/" kind-config.yaml > "$kind_confi
 # port: delete it first. The EXIT trap above deletes it again whenever the
 # script ends, now that the kubeconfig is set.
 delete_cluster
-if nc -z 127.0.0.1 "$KIND_PORT" >/dev/null 2>&1; then
-    fail "something already answers on port ${KIND_PORT}. Stop it, or run with CHECK_KIND_PORT set to a free port."
-fi
+check_port_free "$KIND_PORT" CHECK_KIND_PORT
 echo "Port ${KIND_PORT} is free; the kubeconfig is ${kubeconfig}."
 
 echo "== 11. The cluster starts"
