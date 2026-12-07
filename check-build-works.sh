@@ -310,9 +310,7 @@ sed "s/hostPort: 8080\$/hostPort: ${KIND_PORT}/" kind-config.yaml > "$kind_confi
 # port: delete it first. The EXIT trap above deletes it again whenever the
 # script ends, now that the kubeconfig is set.
 delete_cluster
-if nc -z 127.0.0.1 "$KIND_PORT" >/dev/null 2>&1; then
-    fail "something already answers on port ${KIND_PORT}. Stop it, or run with CHECK_KIND_PORT set to a free port."
-fi
+check_port_free "$KIND_PORT" CHECK_KIND_PORT
 echo "Port ${KIND_PORT} is free; the kubeconfig is ${kubeconfig}."
 
 echo "== 11. The cluster starts"
