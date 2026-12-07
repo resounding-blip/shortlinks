@@ -303,9 +303,11 @@ kubeconfig="$(mktemp)"
 kind_config="$(mktemp)"
 # A copy of kind-config.yaml on the check's own port, so a cluster of the
 # student's on 8080 is never the one that answers. Every other line stays.
-grep -q 'hostPort: 8080$' kind-config.yaml \
+# tr drops the \r that Windows line endings add, which 8080$ would not match.
+kind_lines="$(tr -d '\r' < kind-config.yaml)"
+grep -q 'hostPort: 8080$' <<<"$kind_lines" \
     || fail "kind-config.yaml has no line \"hostPort: 8080\", so the check cannot move its cluster to port ${KIND_PORT}."
-sed "s/hostPort: 8080\$/hostPort: ${KIND_PORT}/" kind-config.yaml > "$kind_config"
+sed "s/hostPort: 8080\$/hostPort: ${KIND_PORT}/" <<<"$kind_lines" > "$kind_config"
 # A run that was killed may have left the check's cluster behind, holding its
 # port: delete it first. The EXIT trap above deletes it again whenever the
 # script ends, now that the kubeconfig is set.
