@@ -16,3 +16,14 @@ __pycache__/
 # .env.example holds no password, so it is committed
 .env*
 !.env.example
+
+# Terraform's downloads, its state, my own values, a saved plan, and saved
+# console output; the state and console output can hold account IDs, and
+# backend.hcl will. .terraform.lock.hcl is committed
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+backend.hcl
+tfplan
+console-output/
