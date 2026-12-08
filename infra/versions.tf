@@ -6,6 +6,8 @@ terraform {
       version = "~> 6.0"
     }
   }
+  # Settings come from backend.hcl at init: it names account IDs, never committed
+  backend "s3" {}
 }
 
 # No profile: CI signs in its own way. Every resource gets the tag, to find it
