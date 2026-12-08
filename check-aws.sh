@@ -96,8 +96,11 @@ clean_up() {
         trap 'echo "The cleanup is still running; wait for it." >&2' INT
         echo "== Cleanup: destroying what the check made" >&2
         if tf destroy -auto-approve -input=false && find_leftovers && [ -z "$leftovers" ]; then
-            remove_state || echo "FAIL: removing the check's empty state failed. Its error is above; nothing is left running." >&2
-            echo "Everything the check made is destroyed." >&2
+            if remove_state; then
+                echo "FAIL: the check did not finish (exit code ${rc}); everything it made is destroyed. Fix what the output above shows, then run this check again." >&2
+            else
+                echo "FAIL: the check did not finish (exit code ${rc}), and removing its empty state failed; its error is above. Nothing is left running: run this check again." >&2
+            fi
         else
             [ -z "${leftovers:-}" ] || echo "Still left, carrying Project = ${check_tag}: ${leftovers}" >&2
             echo "FAIL: the cleanup did not finish: something the check made may be left. Run this check again, which destroys from the same state first. ${look_hint}" >&2
