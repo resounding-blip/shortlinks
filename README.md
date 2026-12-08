@@ -20,7 +20,7 @@ A FastAPI link shortener for Saalwerk, a live-events company. Staff send a long 
 | `pyproject.toml` | The project's name, description, Python version, dependencies, the pinned uv version and pytest settings |
 | `uv.lock` | The exact version of every package, so every machine installs the same set |
 | `.python-version` | Tells uv which Python to use (3.15) |
-| `.gitignore` | Keeps the virtual environment, caches, personal settings, the `.env` files, and Terraform's downloads, state, values and saved plan out of git |
+| `.gitignore` | Keeps the virtual environment, caches, personal settings, the `.env` files, and Terraform's downloads, state, values, saved plan and `infra/backend.hcl` out of git |
 | `Dockerfile` | The steps that build the app's container image |
 | `.dockerignore` | Keeps the laptop's virtual environment, caches, git history, personal Claude Code settings and the `.env` files out of the image |
 | `.claude/settings.json` | Shared Claude Code settings for this project |
@@ -150,6 +150,45 @@ aws sso login --profile link-shortener
 export AWS_PROFILE=link-shortener
 ```
 
+**Before every `init`, `apply` and `destroy`, check who you are**, in that same terminal:
+
+```
+aws sts get-caller-identity --query Arn --output text --no-cli-pager
+```
+
+It must name the `ce-student` role. `AWS_PROFILE` lives only in the terminal you exported it in: a new terminal, or a new tab, has none, and Terraform then signs in with your default profile, silently, which may be another account where the course's guardrails do not apply. Run the check and the Terraform command one at a time, not pasted together, so you read the answer before Terraform runs.
+
+### Where the state lives
+
+Terraform records what it made in its state. Yours lives in S3, in the course's state bucket, under the key `<your account ID>/cluster/terraform.tfstate`, not in a file on your laptop: there it outlives the laptop, and at the week's end the instructor's teardown reads it to remove anything you left running. Your account ID is the 12-digit number in the `get-caller-identity` answer.
+
+The `backend "s3" {}` block in `infra/versions.tf` is empty, because a `backend` block takes no variables, and the bucket and key hold account IDs, which are never committed. Its settings come from `infra/backend.hcl`, which git ignores. Write it with the bucket your instructor names and your own account ID:
+
+```
+bucket       = "<the bucket your instructor names>"
+key          = "<your account ID>/cluster/terraform.tfstate"
+region       = "eu-central-1"
+use_lockfile = true
+```
+
+Write `backend.hcl` before your first `init`, and pass it to every `init`:
+
+```
+terraform -chdir=infra init -backend-config=backend.hcl
+```
+
+If you already made the instance with a local state, as this build did, move that state to S3 once, in your own terminal:
+
+```
+terraform -chdir=infra init -migrate-state -backend-config=backend.hcl
+```
+
+It asks `Do you want to copy existing state to the new backend?`; answer `yes`. Afterwards the local `infra/terraform.tfstate` is 0 bytes, `terraform -chdir=infra state list` still lists the instance, read from S3, and `terraform -chdir=infra plan` reads `No changes.` A `no` also prints `Successfully configured the backend "s3"!`, but copies nothing: Terraform starts from an empty state, and the next plan makes everything again beside the instance that already runs. If `init` fails with `Error loading state: %!s(BADINDEX)` and `HeadObject ... StatusCode: 403 ... Forbidden`, you are signed in to the wrong account: check `get-caller-identity`.
+
+**The lock.** `use_lockfile = true` makes Terraform write `terraform.tfstate.tflock` beside the state while a `plan` or `apply` holds it, and remove it afterwards, so two runs never write the state at once. A run that meets the lock stops at once with `Error acquiring the state lock` and `StatusCode: 412 ... api error PreconditionFailed: At least one of the pre-conditions you specified did not hold`, then `Lock Info` saying which operation holds it and who runs it. The 412 means another run holds the lock, not that a permission is missing: wait for that run to finish, and run yours again. Only if a run crashed and left its lock behind, and you have made sure no other run is live, remove it with `terraform -chdir=infra force-unlock <the lock's ID>`.
+
+### Make the instance
+
 Write `infra/terraform.tfvars`, which git ignores: your address with `/32` (from `curl -s https://checkip.amazonaws.com`), your own public app repo, and the tag to run:
 
 ```
@@ -161,7 +200,7 @@ git_ref  = "week-04"
 Download the provider, then check and plan:
 
 ```
-terraform -chdir=infra init
+terraform -chdir=infra init -backend-config=backend.hcl
 terraform -chdir=infra fmt -check
 terraform -chdir=infra validate
 terraform -chdir=infra plan -out=tfplan
@@ -173,23 +212,33 @@ Read the plan: `+` is made, `~` is changed in place, `-` is removed, and `-/+` i
 terraform -chdir=infra apply tfplan
 ```
 
-It prints the address, and `terraform -chdir=infra output` prints it again. Open `<address>/docs`; it answers about two or three minutes after `apply`, once the startup script has installed everything and built the image. Use the same `curl` commands as above, with that address.
+It prints the address, and `terraform -chdir=infra output` prints it again. Open `<address>/docs`; it answers within about 4 minutes after `apply`, often sooner, once the startup script has installed everything and built the image. Use the same `curl` commands as above, with that address.
 
 If it never answers, read the startup script's output, with no SSH:
 
 ```
-aws ec2 get-console-output --instance-id <id> --latest --output text
+aws ec2 get-console-output --instance-id <id> --latest --output text --no-cli-pager
 ```
+
+Without `--latest` it may show one line for minutes, and without `--no-cli-pager` the CLI opens long output in `less`, which looks stuck; press `q` to leave it.
 
 `terraform -chdir=infra state list` lists what Terraform made, and `terraform -chdir=infra state show aws_instance.app` shows the instance, its ID among it.
 
-**A new `git_ref` replaces the instance**: the plan shows `-/+` and `# forces replacement`, and the new instance starts with an empty database, so every link is lost. Remove everything when you're done, after reading its plan:
+**A new `git_ref` replaces the instance**: the plan shows `-/+` and `# forces replacement`, and the new instance starts with an empty database, so every link is lost. A branch name, such as `main`, is read only when the instance is made: a later push to that branch changes no `user_data`, so it replaces nothing, and the instance keeps running the commit it cloned. A new `my_ip` changes only the security group, in place (`~`), and loses nothing.
+
+Remove everything when you're done, after reading its plan:
 
 ```
 terraform -chdir=infra destroy
 ```
 
-It deletes the instance and its database, so every link is lost. An instance left running costs money.
+It deletes the instance and its database, so every link is lost. An instance left running costs money. Check that nothing runs; it prints `[]`:
+
+```
+aws ec2 describe-instances --filters Name=instance-state-name,Values=pending,running,stopping,stopped --query 'Reservations[].Instances[].InstanceId' --no-cli-pager
+```
+
+It filters by state because a terminated instance is still listed for a while after a `destroy`. The empty state stays in S3, ready for the next `apply`.
 
 ## Run the tests
 
