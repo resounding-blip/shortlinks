@@ -103,7 +103,7 @@ clean_up() {
             fi
         else
             [ -z "${leftovers:-}" ] || echo "Still left, carrying Project = ${check_tag}: ${leftovers}" >&2
-            echo "FAIL: the cleanup did not finish: something the check made may be left. Run this check again, which destroys from the same state first. ${look_hint}" >&2
+            echo "FAIL: the cleanup did not finish: something the check made may be left. Run this check again, which destroys from the same state first; if the error above says refresh cached SSO token failed, run aws sso login --profile link-shortener before it. ${look_hint}" >&2
         fi
     fi
     rm -rf "$copy"
@@ -257,7 +257,7 @@ EOF
 start=$SECONDS
 # -reconfigure: the copy has no .terraform/, and the check never migrates a state.
 tf init -reconfigure -input=false -backend-config=check_aws_backend.hcl \
-    || fail "terraform init failed. Its error is above. A 403 Forbidden means this profile cannot reach the bucket in infra/backend.hcl: check its bucket line."
+    || fail "terraform init failed. Its error is above. If it says No valid credential sources found or refresh cached SSO token failed, your sign-in expired: run aws sso login --profile link-shortener, then this check again. A 403 Forbidden means this profile cannot reach the bucket in infra/backend.hcl: check its bucket line."
 echo "init took $((SECONDS - start)) seconds."
 
 echo "== 8. Anything an earlier run left is destroyed"
