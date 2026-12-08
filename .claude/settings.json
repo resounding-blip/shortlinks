@@ -51,7 +51,14 @@
       "Bash(aws * export-credentials *)",
       "Bash(aws * terminate-instances)",
       "Bash(aws * terminate-instances *)",
-      "Bash(*check-aws.sh*)"
+      "Bash(./check-aws.sh)",
+      "Bash(./check-aws.sh *)",
+      "Bash(bash *check-aws.sh)",
+      "Bash(bash *check-aws.sh *)",
+      "Bash(sh *check-aws.sh)",
+      "Bash(sh *check-aws.sh *)",
+      "Bash(*/check-aws.sh)",
+      "Bash(*/check-aws.sh *)"
     ]
   }
 }
