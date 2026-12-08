@@ -17,6 +17,7 @@ A FastAPI link shortener for Saalwerk, a live-events company. Staff send a long 
 | `create-test-database.sql` | Makes the `links_test` database for the tests; PostgreSQL runs it only when its volume is empty |
 | `.env.example` | The shape of `.env` and `.env.test`, with no real password. `.env` is a copy of it and `.env.test` is made by hand; neither is committed |
 | `check-build-works.sh` | Checks the whole build in one go, in a few minutes: runs the stack in its own Compose project on ports 8765 and 55433, runs the tests, makes a link and follows it, checks it survives `down` and `up` and that `down -v` loses it. Then runs three copies in its own kind cluster, `link-shortener-check`, on port 8766, and checks a link still redirects after a copy is deleted and after one crashes, and that three copies starting together on an empty database all come up. Never touches your own stack, cluster, kubectl context or links. Needs Docker Desktop running, kind and kubectl, and no `.env` |
+| `check-aws.sh` | Checks the build in AWS: applies its own copy of `infra/` under its own state key, security group name and tag, checks the app answers and redirects a link, then destroys everything it made and checks nothing is left. Never touches your own instance or state. Run only by you, in your own terminal |
 | `pyproject.toml` | The project's name, description, Python version, dependencies, the pinned uv version and pytest settings |
 | `uv.lock` | The exact version of every package, so every machine installs the same set |
 | `.python-version` | Tells uv which Python to use (3.15) |
@@ -273,3 +274,26 @@ It takes a few minutes. It runs the stack in its own Compose project, `link-shor
 Then it makes its own kind cluster, also called `link-shortener-check`, from a copy of `kind-config.yaml` with the app on port 8766 instead of 8080 (set `CHECK_KIND_PORT` to change it), loads the image into it, makes its own Secret from the same random password, and applies `k8s/`. It waits for three copies and `db-0` to be ready, makes a link and follows it, then checks the link still redirects after it deletes a copy and after it crashes one, and that three copies starting together on an empty database all come up.
 
 Then it removes everything it made. It never touches your own stack, cluster, kubectl context or links: its kubectl and kind commands use a kubeconfig of its own, in a temporary file, so it can run while your stack and your cluster are up. Its last line says `PASS` or `FAIL`, and a `FAIL` says what to fix.
+
+## Check the build in AWS
+
+`check-aws.sh` checks that the build also works in AWS, and tears down cleanly. It applies and destroys on its own, so run it yourself, in your own terminal; Claude never runs it. You need Terraform 1.17, the AWS CLI v2, uv, `infra/backend.hcl` written as above, and your current branch pushed to GitHub: the instance clones and runs the pushed commit, not the files on your disk, and the check stops if `HEAD` is not pushed.
+
+In the terminal you run it from, sign in, then check who you are, on its own, and read that it names `ce-student`:
+
+```
+export AWS_PROFILE=link-shortener
+aws sts get-caller-identity --query Arn --output text --no-cli-pager
+```
+
+Then run the check, plainly, not piped into anything:
+
+```
+./check-aws.sh
+```
+
+It checks who it is itself too, and refuses to run under any role but `ce-student`: the course's guardrails bind only that role in your own account, and an `apply` under another profile, such as a default one that signs in to another account, would make the instance there with nothing in its output to show it.
+
+It copies `infra/` to a temporary folder, never running Terraform in `infra/` itself, and applies the copy under its own state, `<your account ID>/check/terraform.tfstate` in the same bucket, with a security group named from `link-shortener-check-` and the tag `Project = link-shortener-check`. So it can run while your own instance is up, and never touches it, its state or its links. It waits for `/docs` to answer from the instance, makes a link and follows it, then destroys everything it made, checks that no instance or security group carrying its tag is left, and removes its own empty state.
+
+It takes about 5 to 10 minutes. It destroys everything it made however it ends: on a failure, or on Ctrl-C. Press Ctrl-C once only, and wait: Terraform stops cleanly first, then the check destroys. A second Ctrl-C can leave a resource out of the state. If the cleanup cannot finish, it fails saying so; run the check again, which destroys from the same state first. Its last line says `PASS` or `FAIL`, and a `FAIL` says what to fix.
