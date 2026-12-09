@@ -25,6 +25,7 @@ A FastAPI link shortener for Saalwerk, a live-events company. Staff send a long 
 | `Dockerfile` | The steps that build the app's container image |
 | `.dockerignore` | Keeps the laptop's virtual environment, caches, git history, personal Claude Code settings and the `.env` files out of the image |
 | `.claude/settings.json` | Shared Claude Code settings for this project |
+| `.claude/skills/explain-plan/SKILL.md` | The skill `/explain-plan`, which plans and explains the plan before you apply it |
 | `CLAUDE.md` | My rules for Claude Code when it works on this project |
 | `README.md` | This file |
 
@@ -207,7 +208,11 @@ terraform -chdir=infra validate
 terraform -chdir=infra plan -out=tfplan
 ```
 
-Read the plan: `+` is made, `~` is changed in place, `-` is removed, and `-/+` is removed and made again. The first plan ends `Plan: 2 to add, 0 to change, 0 to destroy.` Then make exactly that plan, in your own terminal:
+Read the plan: `+` is made, `~` is changed in place, `-` is removed, and `-/+` is removed and made again. The first plan ends `Plan: 2 to add, 0 to change, 0 to destroy.`
+
+Or let Claude read it with you: type `/explain-plan` in Claude Code. It runs the same `plan -out=tfplan`, asking you first, and says in plain words what the plan would make, change, replace and delete, and which changes lose links. It never applies. Put any `-var` values after its name, such as `/explain-plan -var 'my_ip=192.0.2.1/32'`. Only you start it; Claude never does.
+
+Then make exactly the plan you read, the saved `tfplan`, in your own terminal:
 
 ```
 terraform -chdir=infra apply tfplan
@@ -226,6 +231,8 @@ Without `--latest` it may show one line for minutes, and without `--no-cli-pager
 `terraform -chdir=infra state list` lists what Terraform made, and `terraform -chdir=infra state show aws_instance.app` shows the instance, its ID among it.
 
 **A new `git_ref` replaces the instance**: the plan shows `-/+` and `# forces replacement`, and the new instance starts with an empty database, so every link is lost. A branch name, such as `main`, is read only when the instance is made: a later push to that branch changes no `user_data`, so it replaces nothing, and the instance keeps running the commit it cloned. A new `my_ip` changes only the security group, in place (`~`), and loses nothing.
+
+`/explain-plan` flags a replacement of the instance as losing every link. It reads the plan's markers, not the value you changed, because a replacement can come from something you never touched: if Amazon publishes a new Amazon Linux image between two plans, the `aws_ami` data source finds it, the plan shows `~ ami = "ami-…" -> "ami-…" # forces replacement`, and the instance is replaced with every link on it.
 
 Remove everything when you're done, after reading its plan:
 
