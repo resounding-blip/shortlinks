@@ -160,6 +160,8 @@ aws sts get-caller-identity --query Arn --output text --no-cli-pager
 
 It must name the `ce-student` role. `AWS_PROFILE` lives only in the terminal you exported it in: a new terminal, or a new tab, has none, and Terraform then signs in with your default profile, silently, which may be another account where the course's guardrails do not apply. Run the check and the Terraform command one at a time, not pasted together, so you read the answer before Terraform runs.
 
+If the check prints an error, or names any role but `ce-student`, this terminal most often has no `AWS_PROFILE`: run `export AWS_PROFILE=link-shortener` and check again. If it still fails, your sign-in has expired: run `aws sso login --profile link-shortener`. An error that tells you to run `aws login`, such as `aws: [ERROR]: Your session has expired. Please reauthenticate using 'aws login'.`, is about your default profile, not the course's: signing in there fixes nothing here, and lets Terraform work in another account.
+
 ### Where the state lives
 
 Terraform records what it made in its state. Yours lives in S3, in the course's state bucket, under the key `<your account ID>/cluster/terraform.tfstate`, not in a file on your laptop: there it outlives the laptop, and at the week's end the instructor's teardown reads it to remove anything you left running. Your account ID is the 12-digit number in the `get-caller-identity` answer.
@@ -218,9 +220,9 @@ Then make exactly the plan you read, the saved `tfplan`, in your own terminal:
 terraform -chdir=infra apply tfplan
 ```
 
-It prints the address, and `terraform -chdir=infra output` prints it again. Open `<address>/docs`; it answers within about 4 minutes after `apply`, often sooner, once the startup script has installed everything and built the image. Use the same `curl` commands as above, with that address.
+It prints the address, and `terraform -chdir=infra output` prints it again. Open `<address>/docs`; it usually answers 1 to 3 minutes after `apply`, once the startup script has installed everything and built the image. Use the same `curl` commands as above, with that address.
 
-If it never answers, read the startup script's output, with no SSH:
+If it has not answered after 6 minutes, read the startup script's output, with no SSH:
 
 ```
 aws ec2 get-console-output --instance-id <id> --latest --output text --no-cli-pager
