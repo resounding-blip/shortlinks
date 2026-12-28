@@ -13,7 +13,7 @@ A FastAPI link shortener for Saalwerk, a live-events company. Staff send a long 
 | `kind-config.yaml` | A one-node local Kubernetes cluster made with kind, its Kubernetes version pinned by digest, the laptop's port 8080 mapped to the app |
 | `k8s/` | The Kubernetes manifests: three copies of the app behind one Service, and PostgreSQL 18 as the StatefulSet `db` with its own volume |
 | `infra/` | The Terraform that runs the app on one EC2 instance in AWS: the provider and versions, three variables, the machine image, a security group, the instance, its address as an output, and `user-data.sh`, the script the instance runs at its first boot |
-| `infra/.terraform.lock.hcl` | The exact AWS provider version and its checksums, written by `terraform init`, so every machine uses the same provider |
+| `infra/.terraform.lock.hcl` | The exact AWS provider version and its checksums, written by `terraform init`, so every machine uses the same provider. If `init` changes it, see *Where the state lives* |
 | `create-test-database.sql` | Makes the `links_test` database for the tests; PostgreSQL runs it only when its volume is empty |
 | `.env.example` | The shape of `.env` and `.env.test`, with no real password. `.env` is a copy of it and `.env.test` is made by hand; neither is committed |
 | `check-build-works.sh` | Checks the whole build in one go, in a few minutes: runs the stack in its own Compose project on ports 8765 and 55433, runs the tests, makes a link and follows it, checks it survives `down` and `up` and that `down -v` loses it. Then runs three copies in its own kind cluster, `link-shortener-check`, on port 8766, and checks a link still redirects after a copy is deleted and after one crashes, and that three copies starting together on an empty database all come up. Never touches your own stack, cluster, kubectl context or links. Needs Docker Desktop running, kind and kubectl, and no `.env` |
@@ -145,7 +145,46 @@ It deletes the database's volume too, so every link is lost, as with `docker com
 
 Terraform, in `infra/`, makes one EC2 instance, a `t4g.small` in `eu-central-1`, and a security group that lets only your own address reach port 8000. At its first boot the instance installs Docker and git, clones your app's repo at the tag you name, makes its own database password in `.env` and runs `docker compose up -d --build`. The password never leaves the instance: it is in no Terraform file, variable or state. You need Terraform 1.17 and the AWS CLI v2.
 
-Sign in once, with `aws configure sso`: name the profile `link-shortener`, with SSO region `eu-north-1` and default region `eu-central-1`. Before each session of work:
+**On macOS**, install Terraform with Homebrew, and the AWS CLI from [AWS's install page](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html):
+
+```
+brew tap hashicorp/tap
+brew install hashicorp/tap/terraform
+```
+
+**On Windows**, install both in PowerShell, one command at a time. The second opens an installer window; click through it, and allow it if Windows asks:
+
+```
+winget install -e --id Hashicorp.Terraform --source winget
+msiexec.exe /i https://awscli.amazonaws.com/AWSCLIV2.msi
+```
+
+Then open a **new** terminal window, Git Bash on Windows, because a window that was already open does not find them. Use it for every other command here, and check both answer:
+
+```
+terraform version
+aws --version
+```
+
+Sign in once, in that terminal:
+
+```
+aws configure sso
+```
+
+It asks for these, and opens your browser to sign in after the scopes:
+
+| It asks for | Answer |
+| --- | --- |
+| SSO session name | `wbs` |
+| SSO start URL | the address your instructor gives you |
+| SSO region | `eu-north-1` |
+| SSO registration scopes | press Enter |
+| Default client Region | `eu-central-1` |
+| CLI default output format | press Enter |
+| Profile name | `link-shortener` |
+
+Before each session of work:
 
 ```
 aws sso login --profile link-shortener
@@ -180,6 +219,8 @@ Write `backend.hcl` before your first `init`, and pass it to every `init`:
 ```
 terraform -chdir=infra init -backend-config=backend.hcl
 ```
+
+`init` may say it has changed `infra/.terraform.lock.hcl`, for example the first time you run it on Windows in a repo set up on a Mac. It adds your system's checksum for the same provider. Read `git diff infra/.terraform.lock.hcl`: if the `version` line is unchanged and lines were only added, commit the file.
 
 If you already made the instance with a local state, as this build did, move that state to S3 once, in your own terminal:
 
