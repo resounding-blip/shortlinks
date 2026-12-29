@@ -3,7 +3,7 @@ resource "aws_vpc" "main" {
   # Without both, the cluster's nodes can't register with it
   enable_dns_support   = true
   enable_dns_hostnames = true
-  tags                 = { Name = "link-shortener" }
+  tags                 = { Name = var.name }
 }
 
 resource "aws_internet_gateway" "main" {
