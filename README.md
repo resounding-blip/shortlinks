@@ -12,7 +12,7 @@ A FastAPI link shortener for Saalwerk, a live-events company. Staff send a long 
 | `compose.yaml` | Runs the app and PostgreSQL 18 together: `app`, built from the `Dockerfile`, and `db`, with its data in a named volume |
 | `kind-config.yaml` | A one-node local Kubernetes cluster made with kind, its Kubernetes version pinned by digest, the laptop's port 8080 mapped to the app |
 | `k8s/` | The Kubernetes manifests: three copies of the app behind one Service, and PostgreSQL 18 as the StatefulSet `db` with its own volume |
-| `infra/` | The Terraform for a network in AWS: the provider and versions, one VPC, two public subnets in two zones, an internet gateway, and the route table that sends the subnets' traffic out through it |
+| `infra/` | The Terraform for a network in AWS: the provider and versions, one VPC, two public subnets in two zones, an internet gateway, and the route table that sends the subnets' traffic out through it. Then an EKS cluster, its node group of two machines, and an IAM role for each |
 | `infra/.terraform.lock.hcl` | The exact AWS provider version and its checksums, written by `terraform init`, so every machine uses the same provider. If `init` changes it, see *Where the state lives* |
 | `create-test-database.sql` | Makes the `links_test` database for the tests; PostgreSQL runs it only when its volume is empty |
 | `.env.example` | The shape of `.env` and `.env.test`, with no real password. `.env` is a copy of it and `.env.test` is made by hand; neither is committed |
@@ -145,7 +145,16 @@ It deletes the database's volume too, so every link is lost, as with `docker com
 
 ## Run it in AWS
 
-Terraform, in `infra/`, makes one EC2 instance, a `t4g.small` in `eu-central-1`, and a security group that lets only your own address reach port 8000. At its first boot the instance installs Docker and git, clones your app's repo at the tag you name, makes its own database password in `.env` and runs `docker compose up -d --build`. The password never leaves the instance: it is in no Terraform file, variable or state. You need Terraform 1.17 and the AWS CLI v2.
+Terraform, in `infra/`, makes an empty Kubernetes cluster in `eu-central-1`, on AWS's managed Kubernetes, EKS. The app does not run on it yet: use Compose or the kind cluster for that. It makes 15 resources:
+
+- **The network:** a VPC, two public subnets in two zones, an internet gateway, and a route table joined to both subnets
+- **Two IAM roles and their policies:** one lets EKS run the cluster, the other lets the nodes join it, give pods addresses and pull images
+- **The cluster,** `link-shortener`, on Kubernetes 1.37
+- **A node group:** two `t3.small` machines, the cluster's nodes, which it replaces when one is lost
+
+**It costs about $0.163 an hour at list price**, nearly $4 a day, from `apply` to `destroy`, whether you use it or not: $0.10 for the cluster, and the rest for the two nodes, their public addresses and their disks. The network and the roles cost nothing.
+
+You need Terraform 1.17, the AWS CLI v2 and kubectl 1.37.
 
 **On macOS**, install Terraform with Homebrew, and the AWS CLI from [AWS's install page](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html):
 
@@ -224,25 +233,11 @@ terraform -chdir=infra init -backend-config=backend.hcl
 
 `init` may say it has changed `infra/.terraform.lock.hcl`, for example the first time you run it on Windows in a repo set up on a Mac. It adds your system's checksum for the same provider. Read `git diff infra/.terraform.lock.hcl`: if the `version` line is unchanged and lines were only added, commit the file.
 
-If you already made the instance with a local state, as this build did, move that state to S3 once, in your own terminal:
-
-```
-terraform -chdir=infra init -migrate-state -backend-config=backend.hcl
-```
-
-It asks `Do you want to copy existing state to the new backend?`; answer `yes`. Afterwards the local `infra/terraform.tfstate` is 0 bytes, `terraform -chdir=infra state list` still lists the instance, read from S3, and `terraform -chdir=infra plan` reads `No changes.` A `no` also prints `Successfully configured the backend "s3"!`, but copies nothing: Terraform starts from an empty state, and the next plan makes everything again beside the instance that already runs. If `init` fails with `Error loading state: %!s(BADINDEX)` and `HeadObject ... StatusCode: 403 ... Forbidden`, you are signed in to the wrong account: check `get-caller-identity`.
+If `init` fails with `StatusCode: 403 ... Forbidden`, you are signed in to the wrong account: check `get-caller-identity`.
 
 **The lock.** `use_lockfile = true` makes Terraform write `terraform.tfstate.tflock` beside the state while a `plan` or `apply` holds it, and remove it afterwards, so two runs never write the state at once. A run that meets the lock stops at once with `Error acquiring the state lock` and `StatusCode: 412 ... api error PreconditionFailed: At least one of the pre-conditions you specified did not hold`, then `Lock Info` saying which operation holds it and who runs it. The 412 means another run holds the lock, not that a permission is missing: wait for that run to finish, and run yours again. Only if a run crashed and left its lock behind, and you have made sure no other run is live, remove it with `terraform -chdir=infra force-unlock <the lock's ID>`.
 
-### Make the instance
-
-Write `infra/terraform.tfvars`, which git ignores: your address with `/32` (from `curl -s https://checkip.amazonaws.com`), your own public app repo, and the tag to run:
-
-```
-my_ip    = "203.0.113.7/32"
-repo_url = "https://github.com/<you>/link-shortener.git"
-git_ref  = "week-04"
-```
+### Make the cluster
 
 Download the provider, then check and plan:
 
@@ -253,9 +248,9 @@ terraform -chdir=infra validate
 terraform -chdir=infra plan -out=tfplan
 ```
 
-Read the plan: `+` is made, `~` is changed in place, `-` is removed, and `-/+` is removed and made again. The first plan ends `Plan: 2 to add, 0 to change, 0 to destroy.`
+Read the plan: `+` is made, `~` is changed in place, `-` is removed, and `-/+` is removed and made again. From nothing, it ends `Plan: 15 to add, 0 to change, 0 to destroy.`, or `8 to add` if the network is already up. Check it against *The limits* in `CLAUDE.md`, one at a time. `compute_config` and `public_access_cidrs` say `(known after apply)`: that is normal, and means `infra/` does not set them.
 
-Or let Claude read it with you: type `/explain-plan` in Claude Code. It runs the same `plan -out=tfplan`, asking you first, and says in plain words what the plan would make, change, replace and delete, and which changes lose links. It never applies. Put any `-var` values after its name, such as `/explain-plan -var 'my_ip=192.0.2.1/32'`. Only you start it; Claude never does.
+Or let Claude read it with you: type `/explain-plan` in Claude Code. It runs the same `plan -out=tfplan`, asking you first, and says in plain words what the plan would make, change, replace and delete. It never applies. Only you start it; Claude never does.
 
 Then make exactly the plan you read, the saved `tfplan`, in your own terminal:
 
@@ -263,9 +258,53 @@ Then make exactly the plan you read, the saved `tfplan`, in your own terminal:
 terraform -chdir=infra apply tfplan
 ```
 
-It prints the address, and `terraform -chdir=infra output` prints it again. Open `<address>/docs`; it usually answers 1 to 3 minutes after `apply`, once the startup script has installed everything and built the image. Use the same `curl` commands as above, with that address.
+It takes about 9 minutes, most of them for the cluster. The node group comes last and takes about 2; if it is still creating after 5, see *If the nodes don't join*. `terraform -chdir=infra state list` lists what Terraform made.
 
-If it has not answered after 6 minutes, read the startup script's output, with no SSH:
+### Connect kubectl
+
+```
+aws eks update-kubeconfig --name link-shortener --alias link-shortener-aws --region eu-central-1
+```
+
+This adds the cluster to kubectl's settings under the name `link-shortener-aws`. **Run it again after every `apply` that makes a new cluster**, because a new cluster has a new address, even under the same name. It also makes this cluster kubectl's current one, so every command here names its cluster with `--context`, as the ones for kind do.
+
+See the two nodes, one in each zone:
+
+```
+kubectl --context link-shortener-aws get nodes -L topology.kubernetes.io/zone
+```
+
+Both say `Ready`. kubectl signs in with your AWS profile, so it needs `AWS_PROFILE` in its terminal too.
+
+### Lose a node
+
+A node is an EC2 instance. List them with their zones:
+
+```
+aws ec2 describe-instances --filters Name=tag:eks:cluster-name,Values=link-shortener Name=instance-state-name,Values=running --query 'Reservations[].Instances[].[InstanceId,Placement.AvailabilityZone]' --output text --no-cli-pager
+```
+
+Terminate one, in your own terminal, then watch; press Ctrl-C to stop watching:
+
+```
+aws ec2 terminate-instances --instance-ids <id> --no-cli-pager
+kubectl --context link-shortener-aws get nodes --watch
+```
+
+The node turns `NotReady` and goes, and a new one with a new name turns `Ready`. That took 32 seconds in one run and 2 minutes in another, and for part of it the list may show only one node. `terraform -chdir=infra plan` still says `No changes.`, because Terraform tracks the node group, not its machines.
+
+**This replaces the machine, not what was on its disk.** A database kept on a node would be lost with the node, so the cluster does not make the links safe by itself. That needs the database off the machines, which this build does not do yet.
+
+### If the nodes don't join
+
+A node group still creating after 5 minutes most likely has nodes that cannot reach the cluster. Don't wait for the error: it can take over 33 minutes, and `NodeCreationFailure: Instances failed to join the kubernetes cluster` names no cause. Check these in `infra/`, in this order:
+
+1. The route table has a route from `0.0.0.0/0` to the internet gateway, and is associated with both subnets.
+2. Both subnets have `map_public_ip_on_launch = true`.
+3. The VPC has `enable_dns_support` and `enable_dns_hostnames` both `true`.
+4. The nodes' role has its three policies: `AmazonEKSWorkerNodePolicy`, `AmazonEKS_CNI_Policy` and `AmazonEC2ContainerRegistryPullOnly`.
+
+A node's own output may show what it could not reach. Take its ID from the `describe-instances` command above, which works even when `get nodes` lists nothing:
 
 ```
 aws ec2 get-console-output --instance-id <id> --latest --output text --no-cli-pager
@@ -273,25 +312,32 @@ aws ec2 get-console-output --instance-id <id> --latest --output text --no-cli-pa
 
 Without `--latest` it may show one line for minutes, and without `--no-cli-pager` the CLI opens long output in `less`, which looks stuck; press `q` to leave it.
 
-`terraform -chdir=infra state list` lists what Terraform made, and `terraform -chdir=infra state show aws_instance.app` shows the instance, its ID among it.
+### Destroy it
 
-**A new `git_ref` replaces the instance**: the plan shows `-/+` and `# forces replacement`, and the new instance starts with an empty database, so every link is lost. A branch name, such as `main`, is read only when the instance is made: a later push to that branch changes no `user_data`, so it replaces nothing, and the instance keeps running the commit it cloned. A new `my_ip` changes only the security group, in place (`~`), and loses nothing.
+Remove everything when you're done. Check who you are, then read what will go:
 
-`/explain-plan` flags a replacement of the instance as losing every link. It reads the plan's markers, not the value you changed, because a replacement can come from something you never touched: if Amazon publishes a new Amazon Linux image between two plans, the `aws_ami` data source finds it, the plan shows `~ ami = "ami-…" -> "ami-…" # forces replacement`, and the instance is replaced with every link on it.
+```
+terraform -chdir=infra plan -destroy
+```
 
-Remove everything when you're done, after reading its plan:
+It ends `Plan: 0 to add, 0 to change, 15 to destroy.` **That is the network too**, not only the cluster. Its output shows your account ID many times, so mask every 12-digit number before you share it. Then, in your own terminal, run this and answer `yes`:
 
 ```
 terraform -chdir=infra destroy
 ```
 
-It deletes the instance and its database, so every link is lost. An instance left running costs money. Check that nothing runs; it prints `[]`:
+It takes about 11 minutes, most of them for the node group, and ends `Destroy complete! Resources: 15 destroyed.` If it says `Destroy cancelled.`, nothing was removed: run it again.
+
+Then check that nothing is left. The first command prints nothing, the second an empty `clusters` list, and the last two `[]`:
 
 ```
+terraform -chdir=infra state list
+aws eks list-clusters --no-cli-pager
 aws ec2 describe-instances --filters Name=instance-state-name,Values=pending,running,stopping,stopped --query 'Reservations[].Instances[].InstanceId' --no-cli-pager
+aws ec2 describe-vpcs --filters Name=is-default,Values=false --query 'Vpcs[].VpcId' --no-cli-pager
 ```
 
-It filters by state because a terminated instance is still listed for a while after a `destroy`. The empty state stays in S3, ready for the next `apply`.
+The third filters by state because a terminated instance is still listed for a while. The fourth leaves out the default VPC, which AWS made and costs nothing. The empty state stays in S3, ready for the next `apply`, which makes the network and the cluster again.
 
 ## Run the tests
 
