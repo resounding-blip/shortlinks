@@ -1,10 +1,11 @@
 # The newest Amazon Linux 2023 image for ARM, read in the plan as an ID
+# Names one kernel: each release has an image per kernel, made at the same second
 data "aws_ami" "al2023" {
   most_recent = true
   owners      = ["amazon"]
   filter {
     name   = "name"
-    values = ["al2023-ami-2023.*-kernel-6.*-arm64"]
+    values = ["al2023-ami-2023.*-kernel-6.18-arm64"]
   }
 }
 
