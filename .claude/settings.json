@@ -58,7 +58,17 @@
       "Bash(sh *check-aws.sh)",
       "Bash(sh *check-aws.sh *)",
       "Bash(*/check-aws.sh)",
-      "Bash(*/check-aws.sh *)"
+      "Bash(*/check-aws.sh *)",
+      "Bash(aws * delete-cluster)",
+      "Bash(aws * delete-cluster *)",
+      "Bash(aws * delete-nodegroup)",
+      "Bash(aws * delete-nodegroup *)",
+      "Bash(aws * update-nodegroup-config)",
+      "Bash(aws * update-nodegroup-config *)",
+      "Bash(aws * get-token)",
+      "Bash(aws * get-token *)",
+      "Bash(aws * terminate-instance-in-auto-scaling-group)",
+      "Bash(aws * terminate-instance-in-auto-scaling-group *)"
     ]
   }
 }
