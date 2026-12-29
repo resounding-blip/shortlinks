@@ -12,7 +12,7 @@ A FastAPI link shortener for Saalwerk, a live-events company. Staff send a long 
 | `compose.yaml` | Runs the app and PostgreSQL 18 together: `app`, built from the `Dockerfile`, and `db`, with its data in a named volume |
 | `kind-config.yaml` | A one-node local Kubernetes cluster made with kind, its Kubernetes version pinned by digest, the laptop's port 8080 mapped to the app |
 | `k8s/` | The Kubernetes manifests: three copies of the app behind one Service, and PostgreSQL 18 as the StatefulSet `db` with its own volume |
-| `infra/` | The Terraform that runs the app on one EC2 instance in AWS: the provider and versions, three variables, the machine image, a security group, the instance, its address as an output, and `user-data.sh`, the script the instance runs at its first boot |
+| `infra/` | The Terraform for a network in AWS: the provider and versions, one VPC, two public subnets in two zones, an internet gateway, and the route table that sends the subnets' traffic out through it |
 | `infra/.terraform.lock.hcl` | The exact AWS provider version and its checksums, written by `terraform init`, so every machine uses the same provider. If `init` changes it, see *Where the state lives* |
 | `create-test-database.sql` | Makes the `links_test` database for the tests; PostgreSQL runs it only when its volume is empty |
 | `.env.example` | The shape of `.env` and `.env.test`, with no real password. `.env` is a copy of it and `.env.test` is made by hand; neither is committed |
@@ -95,6 +95,8 @@ Make the cluster, one node running Kubernetes 1.37:
 kind create cluster --config kind-config.yaml
 ```
 
+Every `kubectl` command below names this cluster with `--context kind-kind`: `kind-` and the cluster's name, which is `kind`. Without it, kubectl uses whichever cluster was connected last, which may be one in AWS.
+
 Build the app's image and copy it into the cluster. The cluster's node has its own images, separate from Docker Desktop's, so it cannot see one you only built:
 
 ```
@@ -105,24 +107,24 @@ kind load docker-image link-shortener
 Make the Secret that holds the database password, from `.env`, in your own terminal:
 
 ```
-kubectl create secret generic db --from-env-file=.env
+kubectl --context kind-kind create secret generic db --from-env-file=.env
 ```
 
-It prints only `secret/db created`. Never print the Secret back with `kubectl get secret db -o yaml` or `kubectl exec ... -- env`: a Secret's values are only base64, an encoding anyone can undo, so those commands show the password. The project's settings deny those commands to Claude. `kubectl describe secret db` is safe; it shows sizes, not values.
+It prints only `secret/db created`. Never print the Secret back with `kubectl --context kind-kind get secret db -o yaml` or `kubectl --context kind-kind exec ... -- env` or `-- printenv`: a Secret's values are only base64, an encoding anyone can undo, so those commands show the password. The project's settings deny those commands to Claude. `kubectl --context kind-kind describe secret db` is safe; it shows sizes, not values.
 
 Start the app and the database:
 
 ```
-kubectl apply -f k8s/
-kubectl get pods
+kubectl --context kind-kind apply -f k8s/
+kubectl --context kind-kind get pods
 ```
 
-Run `kubectl get pods` again every few seconds until the three `link-shortener-...` pods and `db-0` all show `1/1 Running`. Each app copy may restart once or twice first: Kubernetes starts them all at once, and a copy that starts before PostgreSQL answers crashes and is restarted. `kubectl logs <pod> --previous` shows why the last one stopped.
+Run `kubectl --context kind-kind get pods` again every few seconds until the three `link-shortener-...` pods and `db-0` all show `1/1 Running`. Each app copy may restart once or twice first: Kubernetes starts them all at once, and a copy that starts before PostgreSQL answers crashes and is restarted. `kubectl --context kind-kind logs <pod> --previous` shows why the last one stopped.
 
 The app answers at <http://localhost:8080>, port 8080 so it can run beside Compose's 8000. Use the same `curl` commands as above, with `localhost:8080`. Look inside the database:
 
 ```
-kubectl exec db-0 -- psql -U links -d links -c 'SELECT count(*) FROM links;'
+kubectl --context kind-kind exec db-0 -- psql -U links -d links -c 'SELECT count(*) FROM links;'
 ```
 
 **Every code change needs a rebuild and a `kind load`** before new pods run it. Without the `kind load`, a new pod runs the old image the node already has, with no error. After both, delete the app's pods, and the Deployment makes new ones from the new image:
@@ -130,7 +132,7 @@ kubectl exec db-0 -- psql -U links -d links -c 'SELECT count(*) FROM links;'
 ```
 docker compose build
 kind load docker-image link-shortener
-kubectl delete pod -l app=link-shortener
+kubectl --context kind-kind delete pod -l app=link-shortener
 ```
 
 Delete the cluster with:

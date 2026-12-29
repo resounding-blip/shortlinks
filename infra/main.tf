@@ -1,46 +1,39 @@
-# The newest Amazon Linux 2023 image for ARM, read in the plan as an ID
-# Names one kernel: each release has an image per kernel, made at the same second
-data "aws_ami" "al2023" {
-  most_recent = true
-  owners      = ["amazon"]
-  filter {
-    name   = "name"
-    values = ["al2023-ami-2023.*-kernel-6.18-arm64"]
+resource "aws_vpc" "main" {
+  cidr_block = "10.0.0.0/16"
+  # Without both, the cluster's nodes can't register with it
+  enable_dns_support   = true
+  enable_dns_hostnames = true
+  tags                 = { Name = "link-shortener" }
+}
+
+resource "aws_internet_gateway" "main" {
+  vpc_id = aws_vpc.main.id
+}
+
+# One subnet in each zone, because EKS asks for two zones
+resource "aws_subnet" "public" {
+  for_each = {
+    "eu-central-1a" = "10.0.0.0/24"
+    "eu-central-1b" = "10.0.1.0/24"
+  }
+  vpc_id            = aws_vpc.main.id
+  availability_zone = each.key
+  cidr_block        = each.value
+  # The nodes reach EKS over the internet, so each needs a public address
+  map_public_ip_on_launch = true
+}
+
+# This route is what makes the subnets public
+resource "aws_route_table" "public" {
+  vpc_id = aws_vpc.main.id
+  route {
+    cidr_block = "0.0.0.0/0"
+    gateway_id = aws_internet_gateway.main.id
   }
 }
 
-resource "aws_security_group" "app" {
-  name = "link-shortener"
-  # AWS refuses an apostrophe here, and only apply finds out
-  description = "The app port from my address; out to anywhere"
-  ingress {
-    from_port   = 8000
-    to_port     = 8000
-    protocol    = "tcp"
-    cidr_blocks = [var.my_ip]
-  }
-  # Terraform removes AWS's own outbound rule; dnf, curl and git need this one
-  egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-}
-
-resource "aws_instance" "app" {
-  ami                    = data.aws_ami.al2023.id
-  instance_type          = "t4g.small"
-  vpc_security_group_ids = [aws_security_group.app.id]
-  user_data = templatefile("${path.module}/user-data.sh", {
-    repo_url = var.repo_url
-    git_ref  = var.git_ref
-  })
-  # A new git_ref makes a new instance, so the new commit really runs
-  user_data_replace_on_change = true
-  tags                        = { Name = "link-shortener" }
-}
-
-output "app_url" {
-  value = "http://${aws_instance.app.public_ip}:8000"
+resource "aws_route_table_association" "public" {
+  for_each       = aws_subnet.public
+  subnet_id      = each.value.id
+  route_table_id = aws_route_table.public.id
 }
