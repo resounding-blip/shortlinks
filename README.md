@@ -17,7 +17,7 @@ A FastAPI link shortener for Saalwerk, a live-events company. Staff send a long 
 | `create-test-database.sql` | Makes the `links_test` database for the tests; PostgreSQL runs it only when its volume is empty |
 | `.env.example` | The shape of `.env` and `.env.test`, with no real password. `.env` is a copy of it and `.env.test` is made by hand; neither is committed |
 | `check-build-works.sh` | Checks the whole build in one go, in a few minutes: runs the stack in its own Compose project on ports 8765 and 55433, runs the tests, makes a link and follows it, checks it survives `down` and `up` and that `down -v` loses it. Then runs three copies in its own kind cluster, `link-shortener-check`, on port 8766, and checks a link still redirects after a copy is deleted and after one crashes, and that three copies starting together on an empty database all come up. Never touches your own stack, cluster, kubectl context or links. Needs Docker Desktop running, kind and kubectl, and no `.env` |
-| `check-aws.sh` | Checks the build in AWS: applies its own copy of `infra/` under its own state key, security group name and tag, checks the app answers and redirects a link, then destroys everything it made and checks nothing is left. Never touches your own instance or state. Run only by you, in your own terminal |
+| `check-aws.sh` | Checks the build in AWS, in about 23 minutes: applies its own copy of `infra/`, named `link-shortener-check`, under its own state key, checks that two nodes are `Ready`, one in each zone, and that a second plan shows no changes, then destroys everything it made and checks nothing is left. Never touches your own cluster, state or kubectl settings. Run only by you, in your own terminal |
 | `pyproject.toml` | The project's name, description, Python version, dependencies, the pinned uv version and pytest settings |
 | `uv.lock` | The exact version of every package, so every machine installs the same set |
 | `.python-version` | Tells uv which Python to use (3.15) |
@@ -375,7 +375,9 @@ Then it removes everything it made. It never touches your own stack, cluster, ku
 
 ## Check the build in AWS
 
-`check-aws.sh` checks that the build also works in AWS, and tears down cleanly. It applies and destroys on its own, so run it yourself, in your own terminal; Claude never runs it. You need Terraform 1.17, the AWS CLI v2, uv, `infra/backend.hcl` written as above, and your current branch pushed to GitHub: the instance clones and runs the pushed commit, not the files on your disk, and the check stops if `HEAD` is not pushed.
+`check-aws.sh` checks that `infra/` makes a working cluster from nothing, and tears it down cleanly. It applies and destroys on its own, so run it yourself, in your own terminal; Claude never runs it. You need Terraform 1.17, the AWS CLI v2, kubectl 1.37 and `infra/backend.hcl` written as above. It checks the files on your disk, so nothing has to be pushed first.
+
+**It takes about 23 minutes, so start it before 19:00.** In this build's run, `apply` took 9 min 20 s, both nodes were `Ready` 2 seconds later, and `destroy` took 11 min 32 s. At 20:00 each day an automatic check deletes every cluster in your account but the oldest, which would be the check's if your own is up. A failed run can take longer, because it has to clean up.
 
 In the terminal you run it from, sign in, then check who you are, on its own, and read that it names `ce-student`:
 
@@ -390,8 +392,26 @@ Then run the check, plainly, not piped into anything:
 ./check-aws.sh
 ```
 
-It checks who it is itself too, and refuses to run under any role but `ce-student`: the course's guardrails bind only that role in your own account, and an `apply` under another profile, such as a default one that signs in to another account, would make the instance there with nothing in its output to show it.
+It checks who it is itself too, and refuses to run under any role but `ce-student`: the course's guardrails bind only that role in your own account, and an `apply` under another profile, such as a default one that signs in to another account, would make the cluster there with nothing in its output to show it.
 
-It copies `infra/` to a temporary folder, never running Terraform in `infra/` itself, and applies the copy under its own state, `<your account ID>/check/terraform.tfstate` in the same bucket, with a security group named from `link-shortener-check-` and the tag `Project = link-shortener-check`. So it can run while your own instance is up, and never touches it, its state or its links. It waits for `/docs` to answer from the instance, makes a link and follows it, then destroys everything it made, checks that no instance or security group carrying its tag is left, and removes its own empty state.
+**It is built to run while your own cluster is up**, and keeps away from it in three ways:
 
-It takes about 5 minutes, and up to 10 when the instance is slow to start: in this build's run, `apply` took 45 seconds, `/docs` answered 83 seconds after it, and `destroy` took a minute. It destroys everything it made however it ends: on a failure, or on Ctrl-C. Press Ctrl-C once only, and wait: Terraform stops cleanly first, then the check destroys. A second Ctrl-C can leave a resource out of the state. If the cleanup cannot finish, it fails saying so; run the check again, which destroys from the same state first. Its last line says `PASS` or `FAIL`, and a `FAIL` says what to fix.
+- **Its own names.** It copies `infra/` to a temporary folder, never running Terraform in `infra/` itself, and sets the variable `name` to `link-shortener-check`. That renames the cluster, both roles, the VPC and the `Project` tag. It reads the plan before it applies, and stops if anything in it has another name.
+- **Its own state,** `<your account ID>/check/terraform.tfstate`, in the same bucket.
+- **Its own kubectl settings,** in a temporary file, so your current cluster stays the current one.
+
+Your account may hold four node-group machines at most. Your two and the check's two make four, so it cannot run beside anything more.
+
+It waits for two nodes to be `Ready`, one in each zone, and checks that a second plan shows no changes. Then it destroys everything and checks that no cluster, node group, instance, VPC, role, network interface or disk of its own is left, and removes its own empty state. EKS makes the nodes, not Terraform, so they don't carry the `Project` tag: the check finds them by EKS's own tag, `eks:cluster-name`. Their disks carry neither tag, so it notes the disks' IDs before it destroys.
+
+**If the node group is still creating after 5 minutes, the check stops waiting and fails**, because a healthy one takes about 2. It prints the end of each node's console output and what to check, as in *If the nodes don't join*, then destroys what it made. If AWS refuses to delete something it is still creating, the check tries again each minute, for up to 45 minutes.
+
+It destroys everything it made however it ends: on a failure, or on Ctrl-C. Press Ctrl-C once only, and wait: Terraform stops cleanly first, then the check destroys. A second Ctrl-C can leave a resource out of the state. If the cleanup cannot finish, it fails saying so; run the check again, which destroys from the same state first.
+
+If the check itself is killed, for example because its terminal was closed or the laptop shut down, its cluster may still be up and costing money: run the check again. A killed run can also leave its lock behind, and the next run then stops with `Error acquiring the state lock`. Make sure no other run of the check is live, then remove the check's own lock, never the one under `cluster/`, and run the check again:
+
+```
+aws s3 rm "s3://<the bucket in infra/backend.hcl>/<your account ID>/check/terraform.tfstate.tflock"
+```
+
+Its output hides your account ID. Its last line says `PASS` or `FAIL`, and a `FAIL` says what to fix.
