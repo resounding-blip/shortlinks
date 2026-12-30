@@ -3,7 +3,7 @@
 # for two nodes to be Ready, one in each zone, checks that a second plan shows
 # no changes, destroys everything it made, and checks that nothing is left.
 # Needs Terraform 1.17, the AWS CLI v2, kubectl 1.37, infra/backend.hcl, and
-# AWS_PROFILE=link-shortener signed in as ce-student. Takes about 20 minutes.
+# AWS_PROFILE=link-shortener signed in as ce-student. Takes about 23 minutes.
 # Start it before 19:00: at 20:00 a guard deletes every cluster but the oldest.
 # Run it yourself, in your own terminal, unpiped, never through Claude:
 #   ./check-aws.sh

@@ -17,7 +17,7 @@ A FastAPI link shortener for Saalwerk, a live-events company. Staff send a long 
 | `create-test-database.sql` | Makes the `links_test` database for the tests; PostgreSQL runs it only when its volume is empty |
 | `.env.example` | The shape of `.env` and `.env.test`, with no real password. `.env` is a copy of it and `.env.test` is made by hand; neither is committed |
 | `check-build-works.sh` | Checks the whole build in one go, in a few minutes: runs the stack in its own Compose project on ports 8765 and 55433, runs the tests, makes a link and follows it, checks it survives `down` and `up` and that `down -v` loses it. Then runs three copies in its own kind cluster, `link-shortener-check`, on port 8766, and checks a link still redirects after a copy is deleted and after one crashes, and that three copies starting together on an empty database all come up. Never touches your own stack, cluster, kubectl context or links. Needs Docker Desktop running, kind and kubectl, and no `.env` |
-| `check-aws.sh` | Checks the build in AWS, in about 20 minutes: applies its own copy of `infra/`, named `link-shortener-check`, under its own state key, checks that two nodes are `Ready`, one in each zone, and that a second plan shows no changes, then destroys everything it made and checks nothing is left. Never touches your own cluster, state or kubectl settings. Run only by you, in your own terminal |
+| `check-aws.sh` | Checks the build in AWS, in about 23 minutes: applies its own copy of `infra/`, named `link-shortener-check`, under its own state key, checks that two nodes are `Ready`, one in each zone, and that a second plan shows no changes, then destroys everything it made and checks nothing is left. Never touches your own cluster, state or kubectl settings. Run only by you, in your own terminal |
 | `pyproject.toml` | The project's name, description, Python version, dependencies, the pinned uv version and pytest settings |
 | `uv.lock` | The exact version of every package, so every machine installs the same set |
 | `.python-version` | Tells uv which Python to use (3.15) |
@@ -377,7 +377,7 @@ Then it removes everything it made. It never touches your own stack, cluster, ku
 
 `check-aws.sh` checks that `infra/` makes a working cluster from nothing, and tears it down cleanly. It applies and destroys on its own, so run it yourself, in your own terminal; Claude never runs it. You need Terraform 1.17, the AWS CLI v2, kubectl 1.37 and `infra/backend.hcl` written as above. It checks the files on your disk, so nothing has to be pushed first.
 
-**It takes about 20 minutes, so start it before 19:00.** At 20:00 each day an automatic check deletes every cluster in your account but the oldest, which would be the check's if your own is up. A failed run can take longer than 20 minutes to clean up.
+**It takes about 23 minutes, so start it before 19:00.** In this build's run, `apply` took 9 min 20 s, both nodes were `Ready` 2 seconds later, and `destroy` took 11 min 32 s. At 20:00 each day an automatic check deletes every cluster in your account but the oldest, which would be the check's if your own is up. A failed run can take longer, because it has to clean up.
 
 In the terminal you run it from, sign in, then check who you are, on its own, and read that it names `ce-student`:
 
