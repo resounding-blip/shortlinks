@@ -258,7 +258,7 @@ Then make exactly the plan you read, the saved `tfplan`, in your own terminal:
 terraform -chdir=infra apply tfplan
 ```
 
-It takes about 9 minutes, most of them for the cluster. The node group comes last and takes about 2; if it is still creating after 5, see *If the nodes don't join*. `terraform -chdir=infra state list` lists what Terraform made.
+It takes 9 to 12 minutes, most of them for the cluster. The node group comes last and takes about 2; if it is still creating after 5, see *If the nodes don't join*. `terraform -chdir=infra state list` lists what Terraform made.
 
 ### Connect kubectl
 
